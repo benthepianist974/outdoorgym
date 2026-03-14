@@ -3,3 +3,7 @@ database/outdoorgym.db
 database/outdoorgym.db-shm
 database/outdoorgym.db-wal
 .env
+*.exe
+*.docx
+*.doc
+.claude/
