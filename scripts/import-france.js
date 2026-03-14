@@ -16,8 +16,8 @@
 const path = require('path');
 process.chdir(path.join(__dirname, '..'));
 
-const { initDb, getDb }      = require('./database/init');
-const { fetchFranceSpots }   = require('./services/overpass');
+const { initDb, getDb }      = require('../database/init');
+const { fetchFranceSpots }   = require('../services/overpass');
 
 async function main() {
   console.log('');
