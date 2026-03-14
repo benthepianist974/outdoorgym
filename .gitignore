@@ -1,0 +1,5 @@
+node_modules/
+database/outdoorgym.db
+database/outdoorgym.db-shm
+database/outdoorgym.db-wal
+.env

@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "outdoorgym",
+      "runtimeExecutable": "C:\\Windows\\System32\\cmd.exe",
+      "runtimeArgs": ["/c", "C:\\nvm4w\\nodejs\\npm.cmd run dev"],
+      "port": 3000,
+      "autoPort": true
+    }
+  ]
+}

@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OutdoorGym — Real Human Activities</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#0a0a0a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="OutdoorGym">
+<link rel="apple-touch-icon" href="/icons/icon-192.svg">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --black: #0a0a0a;
+    --white: #f5f2eb;
+    --lime: #c8f542;
+    --orange: #ff5c1a;
+    --gray: #2a2a2a;
+    --gray2: #3d3d3d;
+    --text-muted: #888;
+    --radius: 12px;
+  }
+
+  html, body { height: 100%; font-family: 'DM Sans', sans-serif; background: var(--black); color: var(--white); overflow: hidden; }
+
+  /* HEADER */
+  header {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 20px; height: 56px;
+    background: var(--black);
+    border-bottom: 1px solid #1f1f1f;
+  }
+  .logo { display: flex; align-items: baseline; gap: 8px; }
+  .logo-main {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 26px; letter-spacing: 2px; color: var(--lime); line-height: 1;
+  }
+  .logo-sub {
+    font-family: 'Space Mono', monospace;
+    font-size: 9px; color: var(--text-muted); letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .header-right { display: flex; align-items: center; gap: 10px; }
+  .btn-locate {
+    display: flex; align-items: center; gap: 6px;
+    background: var(--lime); color: var(--black);
+    border: none; border-radius: 8px;
+    padding: 8px 14px; font-family: 'DM Sans', sans-serif;
+    font-size: 13px; font-weight: 500; cursor: pointer;
+    transition: transform 0.15s, background 0.15s;
+  }
+  .btn-locate:hover { background: #b8e030; transform: scale(0.97); }
+  .btn-locate svg { width: 14px; height: 14px; }
+
+  /* MAP */
+  #map { position: fixed; top: 56px; left: 0; right: 0; bottom: 0; z-index: 0; }
+
+  /* Leaflet dark override */
+  .leaflet-tile { filter: brightness(0.85) saturate(0.7) invert(1) hue-rotate(200deg); }
+  .leaflet-container { background: #111; }
+
+  /* FILTERS BAR */
+  .filters {
+    position: fixed; top: 68px; left: 50%; transform: translateX(-50%);
+    z-index: 900;
+    display: flex; gap: 8px; align-items: center;
+    background: rgba(10,10,10,0.92); backdrop-filter: blur(12px);
+    border: 1px solid #2a2a2a; border-radius: 40px;
+    padding: 6px 10px;
+    flex-wrap: nowrap; overflow-x: auto; max-width: calc(100vw - 32px);
+    scrollbar-width: none;
+  }
+  .filters::-webkit-scrollbar { display: none; }
+  .filter-btn {
+    display: flex; align-items: center; gap: 5px;
+    padding: 6px 14px; border-radius: 30px;
+    border: 1px solid #333; background: transparent;
+    color: var(--text-muted); font-family: 'DM Sans', sans-serif;
+    font-size: 12px; font-weight: 500; cursor: pointer;
+    white-space: nowrap; transition: all 0.15s;
+  }
+  .filter-btn .icon { font-size: 14px; }
+  .filter-btn:hover { border-color: #555; color: var(--white); }
+  .filter-btn.active { background: var(--lime); color: var(--black); border-color: var(--lime); font-weight: 700; }
+  .filter-btn.active .count { background: var(--black); color: var(--lime); border-radius: 10px; padding: 1px 6px; font-size: 10px; font-family: 'Space Mono', monospace; }
+  .filter-btn .count { background: #333; color: var(--text-muted); border-radius: 10px; padding: 1px 6px; font-size: 10px; font-family: 'Space Mono', monospace; }
+
+  /* SPOT CARD */
+  .spot-card {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    z-index: 900; width: calc(100vw - 32px); max-width: 420px;
+    background: var(--gray); border: 1px solid #3a3a3a;
+    border-radius: var(--radius); padding: 16px;
+    display: none; animation: slideUp 0.2s ease;
+  }
+  @keyframes slideUp {
+    from { transform: translateX(-50%) translateY(20px); opacity: 0; }
+    to   { transform: translateX(-50%) translateY(0);    opacity: 1; }
+  }
+  .spot-card.visible { display: block; }
+  .spot-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; }
+  .spot-name { font-family: 'Bebas Neue', sans-serif; font-size: 22px; letter-spacing: 1px; color: var(--white); }
+  .spot-type { font-size: 11px; font-family: 'Space Mono', monospace; padding: 3px 10px; border-radius: 20px; background: var(--lime); color: var(--black); font-weight: 700; text-transform: uppercase; }
+  .spot-meta { display: flex; gap: 12px; margin-bottom: 12px; }
+  .spot-meta-item { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-muted); }
+  .spot-equip { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .equip-tag { font-size: 11px; padding: 4px 10px; border-radius: 20px; background: #1a1a1a; border: 1px solid #333; color: var(--white); }
+  .spot-actions { display: flex; gap: 8px; }
+  .btn-primary { flex: 1; padding: 10px; border-radius: 8px; background: var(--lime); color: var(--black); border: none; font-weight: 600; font-size: 13px; cursor: pointer; font-family: 'DM Sans', sans-serif; transition: background 0.15s; }
+  .btn-primary:hover { background: #b8e030; }
+  .btn-secondary { padding: 10px 14px; border-radius: 8px; background: transparent; color: var(--white); border: 1px solid #444; font-size: 13px; cursor: pointer; font-family: 'DM Sans', sans-serif; transition: border-color 0.15s; }
+  .btn-secondary:hover { border-color: #888; }
+  .close-card {
+    position: absolute; top: 12px; right: 12px;
+    background: #1a1a1a; border: 1px solid #333;
+    color: var(--text-muted); width: 28px; height: 28px;
+    border-radius: 50%; cursor: pointer; font-size: 16px;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.15s;
+  }
+  .close-card:hover { color: var(--white); border-color: #666; }
+
+  /* STATS BADGE */
+  .stats-badge {
+    position: fixed; bottom: 24px; right: 20px; z-index: 900;
+    background: rgba(10,10,10,0.92); backdrop-filter: blur(12px);
+    border: 1px solid #2a2a2a; border-radius: var(--radius);
+    padding: 12px 16px;
+  }
+  .stats-num { font-family: 'Bebas Neue', sans-serif; font-size: 32px; color: var(--lime); line-height: 1; }
+  .stats-label { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; font-family: 'Space Mono', monospace; }
+
+  /* ADD SPOT BTN */
+  .btn-add {
+    position: fixed; bottom: 24px; left: 20px; z-index: 900;
+    display: flex; align-items: center; gap: 8px;
+    background: var(--orange); color: var(--white);
+    border: none; border-radius: 10px;
+    padding: 12px 16px; font-family: 'DM Sans', sans-serif;
+    font-size: 13px; font-weight: 600; cursor: pointer;
+    transition: transform 0.15s, background 0.15s;
+    box-shadow: 0 4px 20px rgba(255,92,26,0.3);
+  }
+  .btn-add:hover { background: #e84e10; transform: scale(0.97); }
+
+  /* CUSTOM MARKERS */
+  .marker-dot {
+    width: 32px; height: 32px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 15px; border: 2.5px solid var(--black);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+    cursor: pointer; transition: transform 0.15s;
+  }
+  .marker-dot:hover { transform: scale(1.2); }
+
+  /* STAR RATING */
+  .star-widget { display: flex; align-items: center; gap: 1px; }
+  .star-widget .star {
+    font-size: 17px; cursor: pointer; color: #3d3d3d;
+    transition: color 0.1s; line-height: 1; user-select: none;
+  }
+  .star-widget .star.on      { color: #ff9f1a; }
+  .star-widget .star.preview { color: #ffb84d; }
+  .star-widget .star.rated   { cursor: default; }
+  .star-rating-num {
+    font-size: 11px; color: var(--text-muted);
+    font-family: 'Space Mono', monospace; margin-left: 6px;
+  }
+
+  /* NOTIFY */
+  .notify {
+    position: fixed; top: 70px; left: 50%; transform: translateX(-50%);
+    z-index: 2000;
+    background: var(--gray); border: 1px solid var(--lime);
+    border-radius: 8px; padding: 10px 18px;
+    font-size: 13px; color: var(--lime);
+    font-family: 'Space Mono', monospace;
+    display: none; white-space: nowrap;
+    animation: fadeIn 0.2s ease;
+  }
+  @keyframes fadeIn {
+    from { opacity:0; transform: translateX(-50%) translateY(-6px); }
+    to   { opacity:1; transform: translateX(-50%) translateY(0); }
+  }
+
+  /* ── MODALS ────────────────────────────────────────────────────────────── */
+  .modal-overlay {
+    position: fixed; inset: 0; z-index: 1500;
+    background: rgba(0,0,0,0.8); backdrop-filter: blur(4px);
+    display: none; align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .modal-overlay.visible { display: flex; }
+
+  .modal {
+    background: var(--gray); border: 1px solid #3a3a3a;
+    border-radius: var(--radius); padding: 22px;
+    width: 100%; max-width: 380px;
+    animation: slideUp 0.2s ease;
+  }
+  .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+  .modal-title { font-family: 'Bebas Neue', sans-serif; font-size: 22px; letter-spacing: 1px; color: var(--lime); }
+
+  .form-group { margin-bottom: 12px; }
+  .form-label {
+    display: block; font-size: 10px;
+    font-family: 'Space Mono', monospace;
+    color: var(--text-muted); text-transform: uppercase;
+    letter-spacing: 0.5px; margin-bottom: 5px;
+  }
+  .form-input, .form-select, .form-textarea {
+    width: 100%; padding: 10px 12px;
+    background: #1a1a1a; border: 1px solid #333;
+    border-radius: 8px; color: var(--white);
+    font-family: 'DM Sans', sans-serif; font-size: 14px;
+    outline: none; transition: border-color 0.15s;
+  }
+  .form-input:focus, .form-select:focus, .form-textarea:focus { border-color: var(--lime); }
+  .form-select option { background: #1a1a1a; }
+  .form-textarea { resize: vertical; min-height: 72px; }
+  .form-row { display: flex; gap: 10px; }
+  .form-row .form-group { flex: 1; }
+  .modal-actions { display: flex; gap: 8px; margin-top: 18px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <span class="logo-main">OutdoorGym</span>
+    <span class="logo-sub">Real Human Activities</span>
+  </div>
+  <div class="header-right">
+    <button class="btn-locate" onclick="locateMe()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+      Me localiser
+    </button>
+  </div>
+</header>
+
+<div id="map"></div>
+
+<div class="filters">
+  <button class="filter-btn active" data-type="all" onclick="filterSpots('all', this)">
+    <span class="icon">🏅</span> Tous <span class="count">0</span>
+  </button>
+  <button class="filter-btn" data-type="street" onclick="filterSpots('street', this)">
+    <span class="icon">🏋️</span> Street Workout <span class="count">0</span>
+  </button>
+  <button class="filter-btn" data-type="ping" onclick="filterSpots('ping', this)">
+    <span class="icon">🏓</span> Ping-pong <span class="count">0</span>
+  </button>
+  <button class="filter-btn" data-type="parcours" onclick="filterSpots('parcours', this)">
+    <span class="icon">🌿</span> Parcours santé <span class="count">0</span>
+  </button>
+</div>
+
+<div class="spot-card" id="spotCard">
+  <button class="close-card" onclick="closeCard()">×</button>
+  <div class="spot-header">
+    <div class="spot-name" id="cardName">—</div>
+    <span class="spot-type" id="cardType">—</span>
+  </div>
+  <div class="spot-meta">
+    <div class="spot-meta-item">📍 <span id="cardDist">—</span></div>
+    <div class="spot-meta-item"><div id="starWidget" class="star-widget"></div></div>
+    <div class="spot-meta-item" id="cardStatus">❓ Inconnu</div>
+  </div>
+  <div class="spot-equip" id="cardEquip"></div>
+  <div class="spot-actions">
+    <button class="btn-primary" id="btnNavigate">🗺 Y aller</button>
+    <button class="btn-secondary" onclick="showReportModal()">⚠️ Signaler</button>
+  </div>
+</div>
+
+<div class="stats-badge">
+  <div class="stats-num" id="statsNum">0</div>
+  <div class="stats-label">spots autour</div>
+</div>
+
+<button class="btn-add" onclick="showAddModal()">+ Ajouter un spot</button>
+
+<div class="notify" id="notify"></div>
+
+<!-- ── MODAL : Ajouter un spot ─────────────────────────────────────────── -->
+<div class="modal-overlay" id="addModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Nouveau spot</span>
+      <button class="close-card" onclick="closeAddModal()">×</button>
+    </div>
+    <form id="addForm" onsubmit="submitAddSpot(event)">
+      <div class="form-group">
+        <label class="form-label">Nom du spot *</label>
+        <input id="addName" class="form-input" type="text" placeholder="Ex : Parc des Buttes-Chaumont" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Type *</label>
+        <select id="addType" class="form-select" required>
+          <option value="">— Choisir —</option>
+          <option value="street">🏋️ Street Workout</option>
+          <option value="ping">🏓 Ping-pong</option>
+          <option value="parcours">🌿 Parcours santé</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Latitude *</label>
+          <input id="addLat" class="form-input" type="number" step="any" placeholder="48.866" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Longitude *</label>
+          <input id="addLng" class="form-input" type="number" step="any" placeholder="2.350" required>
+        </div>
+      </div>
+      <p style="font-size:11px;color:var(--text-muted);margin-bottom:4px;font-family:'Space Mono',monospace;">
+        💡 Clique sur la carte pour remplir les coords automatiquement
+      </p>
+      <div class="modal-actions">
+        <button type="submit" class="btn-primary">Ajouter</button>
+        <button type="button" class="btn-secondary" onclick="closeAddModal()">Annuler</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ── MODAL : Signaler un problème ──────────────────────────────────────── -->
+<div class="modal-overlay" id="reportModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Signaler</span>
+      <button class="close-card" onclick="closeReportModal()">×</button>
+    </div>
+    <form id="reportForm" onsubmit="submitReport(event)">
+      <div class="form-group">
+        <label class="form-label">Problème *</label>
+        <select id="reportType" class="form-select" required>
+          <option value="broken">🔧 Équipement cassé</option>
+          <option value="missing">❌ Équipement manquant</option>
+          <option value="dirty">🗑 Saleté / tags</option>
+          <option value="wrong_location">📍 Mauvaise localisation</option>
+          <option value="other">💬 Autre</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Description (optionnel)</label>
+        <textarea id="reportDesc" class="form-textarea" placeholder="Décris le problème…"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button type="submit" class="btn-primary">Envoyer</button>
+        <button type="button" class="btn-secondary" onclick="closeReportModal()">Annuler</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+
+// ─── Constantes ──────────────────────────────────────────────────────────────
+const TYPE_COLORS = { street: '#c8f542', ping: '#ff9f1a', parcours: '#3dd6a3' };
+const TYPE_LABELS = { street: 'Street Workout', ping: 'Ping-pong', parcours: 'Parcours santé' };
+const STATUS_LABELS = { ok: '✅ En état', degraded: '⚠️ Dégradé', unknown: '❓ Inconnu' };
+
+// ─── State ───────────────────────────────────────────────────────────────────
+let map, markers = [];
+let currentFilter     = 'all';
+let userLat           = null;
+let userLng           = null;
+let currentSpotId     = null;   // spot ouvert dans la card
+let pickingLocation   = false;  // mode "clic carte → remplir coords"
+
+// ─── Initialisation carte ────────────────────────────────────────────────────
+map = L.map('map', { zoomControl: false, attributionControl: false })
+       .setView([48.8644, 2.3500], 13);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+// Clic carte : ferme la card OU remplit les coords du formulaire
+map.on('click', (e) => {
+  if (pickingLocation) {
+    document.getElementById('addLat').value = e.latlng.lat.toFixed(6);
+    document.getElementById('addLng').value = e.latlng.lng.toFixed(6);
+    pickingLocation = false;
+    document.getElementById('addModal').classList.add('visible');
+    showNotify('Position sélectionnée !');
+  } else {
+    closeCard();
+  }
+});
+
+// ─── Haversine (distance client-side) ────────────────────────────────────────
+function distanceTo(lat1, lng1, lat2, lng2) {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLng = (lng2 - lng1) * Math.PI / 180;
+  const a = Math.sin(dLat/2)**2
+          + Math.cos(lat1 * Math.PI/180) * Math.cos(lat2 * Math.PI/180) * Math.sin(dLng/2)**2;
+  const d = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return d < 1 ? `${Math.round(d * 1000)}m` : `${d.toFixed(1)}km`;
+}
+
+// ─── Chargement des spots depuis l'API ───────────────────────────────────────
+async function loadSpots(filter = 'all') {
+  currentFilter = filter;
+
+  const params = new URLSearchParams();
+  if (filter !== 'all') params.set('type', filter);
+  if (userLat !== null) {
+    params.set('lat',    userLat);
+    params.set('lng',    userLng);
+    params.set('radius', 5);
+  }
+
+  const url = '/api/spots' + (params.toString() ? '?' + params : '');
+
+  try {
+    showNotify('Chargement…');
+    const res  = await fetch(url);
+    const data = await res.json();
+    renderMarkers(data.spots || []);
+    updateFilterCounts(data.spots || []);
+    hideNotify();
+  } catch {
+    showNotify('Erreur de connexion à l\'API');
+  }
+}
+
+// ─── Rendu des marqueurs ─────────────────────────────────────────────────────
+function renderMarkers(spots) {
+  markers.forEach(m => map.removeLayer(m));
+  markers = [];
+
+  document.getElementById('statsNum').textContent = spots.length;
+
+  spots.forEach(spot => {
+    const color = TYPE_COLORS[spot.type];
+    const emoji = spot.type === 'street' ? '🏋️' : spot.type === 'ping' ? '🏓' : '🌿';
+    const icon  = L.divIcon({
+      className: '',
+      html: `<div class="marker-dot" style="background:${color}">${emoji}</div>`,
+      iconSize: [32, 32], iconAnchor: [16, 16],
+    });
+    const m = L.marker([spot.lat, spot.lng], { icon }).addTo(map);
+    m.on('click', () => showCard(spot));
+    markers.push(m);
+  });
+}
+
+// ─── Mise à jour des compteurs dans les filtres ───────────────────────────────
+function updateFilterCounts(spots) {
+  const counts = { all: spots.length, street: 0, ping: 0, parcours: 0 };
+  spots.forEach(s => { if (counts[s.type] !== undefined) counts[s.type]++; });
+
+  document.querySelectorAll('.filter-btn').forEach(btn => {
+    const countEl = btn.querySelector('.count');
+    if (countEl) countEl.textContent = counts[btn.dataset.type] ?? 0;
+  });
+}
+
+// ─── Carte de spot ───────────────────────────────────────────────────────────
+function showCard(spot) {
+  currentSpotId = spot.id;
+
+  document.getElementById('cardName').textContent  = spot.name;
+  document.getElementById('cardType').textContent  = TYPE_LABELS[spot.type] || spot.type;
+  document.getElementById('cardType').style.background = TYPE_COLORS[spot.type] || '#888';
+
+  const dist = (userLat !== null)
+    ? distanceTo(userLat, userLng, spot.lat, spot.lng)
+    : '—';
+  document.getElementById('cardDist').textContent   = dist;
+  renderStarWidget(spot);
+  document.getElementById('cardStatus').textContent = STATUS_LABELS[spot.status] || '❓';
+
+  const equip = document.getElementById('cardEquip');
+  equip.innerHTML = (spot.equipment || [])
+    .map(e => `<span class="equip-tag">${e}</span>`)
+    .join('') || '<span style="font-size:12px;color:var(--text-muted)">Aucun équipement renseigné</span>';
+
+  document.getElementById('btnNavigate').onclick = () => {
+    window.open(`https://www.google.com/maps/dir/?api=1&destination=${spot.lat},${spot.lng}`);
+  };
+
+  document.getElementById('spotCard').classList.add('visible');
+}
+
+function closeCard() {
+  document.getElementById('spotCard').classList.remove('visible');
+}
+
+// ─── Filtres ─────────────────────────────────────────────────────────────────
+function filterSpots(type, btn) {
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  closeCard();
+  loadSpots(type);
+}
+
+// ─── Géolocalisation ─────────────────────────────────────────────────────────
+function locateMe() {
+  if (!navigator.geolocation) { showNotify('Géolocalisation non supportée'); return; }
+  showNotify('Localisation en cours…');
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      userLat = pos.coords.latitude;
+      userLng = pos.coords.longitude;
+      map.flyTo([userLat, userLng], 15, { duration: 1 });
+      L.circleMarker([userLat, userLng], {
+        radius: 8, fillColor: '#c8f542', color: '#0a0a0a', weight: 2, fillOpacity: 1,
+      }).addTo(map);
+      loadSpots(currentFilter);
+    },
+    () => showNotify('Position non disponible'),
+  );
+}
+
+// ─── Modal : Ajouter un spot ──────────────────────────────────────────────────
+function showAddModal() {
+  // Pré-remplir avec position utilisateur si connue
+  if (userLat !== null) {
+    document.getElementById('addLat').value = userLat.toFixed(6);
+    document.getElementById('addLng').value = userLng.toFixed(6);
+  }
+  document.getElementById('addModal').classList.add('visible');
+}
+
+function closeAddModal() {
+  document.getElementById('addModal').classList.remove('visible');
+  document.getElementById('addForm').reset();
+  pickingLocation = false;
+}
+
+// Bouton "cliquer sur la carte" dans le modal
+function pickOnMap() {
+  document.getElementById('addModal').classList.remove('visible');
+  pickingLocation = true;
+  showNotify('Clique sur la carte pour placer le spot');
+}
+
+async function submitAddSpot(e) {
+  e.preventDefault();
+  const name = document.getElementById('addName').value.trim();
+  const type = document.getElementById('addType').value;
+  const lat  = parseFloat(document.getElementById('addLat').value);
+  const lng  = parseFloat(document.getElementById('addLng').value);
+
+  if (!name || !type || isNaN(lat) || isNaN(lng)) {
+    showNotify('Tous les champs sont requis');
+    return;
+  }
+
+  try {
+    const res = await fetch('/api/spots', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ name, type, lat, lng, equipment: [] }),
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      showNotify(err.error || 'Erreur lors de l\'ajout');
+      return;
+    }
+    closeAddModal();
+    showNotify('Spot ajouté !');
+    loadSpots(currentFilter);
+  } catch {
+    showNotify('Erreur réseau');
+  }
+}
+
+// ─── Modal : Signaler ─────────────────────────────────────────────────────────
+function showReportModal() {
+  if (!currentSpotId) return;
+  document.getElementById('reportModal').classList.add('visible');
+}
+
+function closeReportModal() {
+  document.getElementById('reportModal').classList.remove('visible');
+  document.getElementById('reportForm').reset();
+}
+
+async function submitReport(e) {
+  e.preventDefault();
+  const type        = document.getElementById('reportType').value;
+  const description = document.getElementById('reportDesc').value.trim();
+
+  try {
+    const res = await fetch(`/api/spots/${currentSpotId}/report`, {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ type, description: description || undefined }),
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      showNotify(err.error || 'Erreur lors du signalement');
+      return;
+    }
+    closeReportModal();
+    closeCard();
+    showNotify('Signalement envoyé, merci !');
+    loadSpots(currentFilter);
+  } catch {
+    showNotify('Erreur réseau');
+  }
+}
+
+// ─── Notifications ────────────────────────────────────────────────────────────
+function showNotify(msg) {
+  const n = document.getElementById('notify');
+  n.textContent    = msg;
+  n.style.display  = 'block';
+  clearTimeout(n._t);
+  n._t = setTimeout(() => { n.style.display = 'none'; }, 2500);
+}
+function hideNotify() {
+  document.getElementById('notify').style.display = 'none';
+}
+
+// ─── Notation par étoiles ────────────────────────────────────────────────────
+function renderStarWidget(spot) {
+  const container  = document.getElementById('starWidget');
+  const userRated  = localStorage.getItem(`rated_${spot.id}`);
+  const avgRound   = spot.rating_count > 0 ? Math.round(spot.rating) : 0;
+
+  let html = '';
+  for (let i = 1; i <= 5; i++) {
+    const on = i <= avgRound ? 'on' : '';
+    if (userRated) {
+      html += `<span class="star ${on} rated">★</span>`;
+    } else {
+      html += `<span class="star ${on}"
+        onmouseenter="previewStars(${i})"
+        onmouseleave="resetStars(${avgRound})"
+        onclick="rateSpot(${spot.id}, ${i})">★</span>`;
+    }
+  }
+
+  const label = userRated
+    ? `<span class="star-rating-num">Vous : ${userRated}/5${spot.rating_count > 1 ? ` · moy. ${spot.rating.toFixed(1)}` : ''}</span>`
+    : spot.rating_count > 0
+      ? `<span class="star-rating-num">${spot.rating.toFixed(1)} (${spot.rating_count})</span>`
+      : `<span class="star-rating-num" style="color:#555">Voter</span>`;
+
+  container.innerHTML = html + label;
+}
+
+function previewStars(n) {
+  document.querySelectorAll('#starWidget .star').forEach((s, i) => {
+    s.classList.toggle('on',      false);
+    s.classList.toggle('preview', i < n);
+  });
+}
+
+function resetStars(avgRound) {
+  document.querySelectorAll('#starWidget .star').forEach((s, i) => {
+    s.classList.remove('preview');
+    s.classList.toggle('on', i < avgRound);
+  });
+}
+
+async function rateSpot(spotId, value) {
+  try {
+    const res = await fetch(`/api/spots/${spotId}/rate`, {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ rating: value }),
+    });
+    if (!res.ok) { showNotify('Erreur lors de la notation'); return; }
+    const data = await res.json();
+    localStorage.setItem(`rated_${spotId}`, value);
+    showNotify(`⭐ Note ${value}/5 enregistrée !`);
+    renderStarWidget({ id: spotId, rating: data.rating, rating_count: data.rating_count });
+  } catch {
+    showNotify('Erreur réseau');
+  }
+}
+
+// ─── Service Worker ───────────────────────────────────────────────────────────
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js')
+    .then(() => console.log('[SW] Service worker enregistré'))
+    .catch(err => console.warn('[SW] Échec enregistrement :', err));
+}
+
+// ─── Démarrage ────────────────────────────────────────────────────────────────
+loadSpots('all');
+
+</script>
+</body>
+</html>
