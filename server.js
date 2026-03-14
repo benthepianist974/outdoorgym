@@ -10,8 +10,9 @@
 const express = require('express');
 const path    = require('path');
 
-const { initDb }    = require('./database/init');
-const spotsRouter   = require('./routes/spots');
+const { initDb, getDb } = require('./database/init');
+const spotsRouter       = require('./routes/spots');
+const { fetchFranceSpots } = require('./services/overpass');
 
 const app  = express();
 const PORT = process.env.PORT || 3000;
@@ -53,6 +54,31 @@ app.get('*', (req, res) => {
 
 initDb();
 
+// ─── Auto-import OSM au démarrage si la DB est vide ──────────────────────────
+async function autoImportIfEmpty() {
+  try {
+    const db    = getDb();
+    const { n } = db.prepare('SELECT COUNT(*) AS n FROM spots').get();
+    if (n > 0) {
+      console.log(`[AutoImport] DB déjà peuplée (${n} spots) — import ignoré`);
+      return;
+    }
+    console.log('[AutoImport] DB vide → lancement import France OSM…');
+    const spots = await fetchFranceSpots();
+    const upsert = db.prepare(`
+      INSERT INTO spots (osm_id, name, type, lat, lng, equipment, source, status)
+      VALUES (@osm_id, @name, @type, @lat, @lng, @equipment, @source, @status)
+      ON CONFLICT(osm_id) DO UPDATE SET
+        name = excluded.name, equipment = excluded.equipment,
+        updated_at = datetime('now')
+    `);
+    db.transaction(list => list.forEach(s => upsert.run(s)))(spots);
+    console.log(`[AutoImport] ${spots.length} spots importés`);
+  } catch (err) {
+    console.error('[AutoImport] Erreur (non bloquante) :', err.message);
+  }
+}
+
 app.listen(PORT, () => {
   console.log(`
   ╔══════════════════════════════════════════╗
@@ -63,4 +89,5 @@ app.listen(PORT, () => {
   ║   POST /api/spots/:id/report             ║
   ╚══════════════════════════════════════════╝
   `);
+  autoImportIfEmpty();
 });
